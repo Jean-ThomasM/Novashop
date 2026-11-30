@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.git/
+sources/
+rejects/
+logs/
+backups/
+airflow/logs/
+dbt_novashop/target/
