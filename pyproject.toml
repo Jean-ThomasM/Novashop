@@ -7,7 +7,10 @@ authors = [
     { name = "Jean-Thomas Miquelot", email = "miquelot.jeanthomas@gmail.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "pandas>=3.1.1",
+    "pathlib>=1.0.1",
+]
 
 [project.scripts]
 novashop = "novashop:main"
@@ -15,3 +18,8 @@ novashop = "novashop:main"
 [build-system]
 requires = ["uv_build>=0.12.10,<0.13.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "jupyter>=1.1.1",
+]
