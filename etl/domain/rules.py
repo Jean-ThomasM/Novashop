@@ -180,3 +180,81 @@ def transform_produits(
 
     df_rejected = pd.concat([pre_rejected, post_rejected], ignore_index=True)
     return df_valid.reset_index(drop=True), df_rejected
+
+
+def transform_ventes(
+    df_raw: pd.DataFrame,
+    valid_client_ids: set[int],
+    valid_product_ids: set[int],
+    now: datetime,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Nettoie, dedoublonne et valide les ventes (double controle FK)."""
+    df = _strip_all(df_raw)
+
+    # Etape 1 : validation minimale (PK + timestamp) avant dedoublonnage
+    reasons_1 = pd.Series("", index=df.index)
+    vente_id = pd.to_numeric(df["vente_id"], errors="coerce")
+    updated_at = pd.to_datetime(df["updated_at"], errors="coerce")
+
+    reasons_1 = reasons_1.mask(vente_id.isna() | (vente_id % 1 != 0), "vente_id invalide")
+    reasons_1 = reasons_1.mask((reasons_1 == "") & updated_at.isna(), "updated_at invalide")
+
+    pre_valid, pre_rejected = _split_valid_rejected(df, reasons_1)
+    if pre_valid.empty:
+        return pre_valid, pre_rejected
+
+    # Etape 2 : dedoublonnage chronologique sur vente_id
+    pre_valid["vente_id"] = pd.to_numeric(pre_valid["vente_id"]).astype(int)
+    pre_valid["updated_at"] = pd.to_datetime(pre_valid["updated_at"])
+    pre_valid = (
+        pre_valid.sort_values("updated_at")
+        .drop_duplicates("vente_id", keep="last")
+        .reset_index(drop=True)
+    )
+
+    # Etape 3 : controles d'integrite referentielle et regles metier
+    reasons_2 = pd.Series("", index=pre_valid.index)
+    client_id = pd.to_numeric(pre_valid["client_id"], errors="coerce")
+    produit_id = pd.to_numeric(pre_valid["produit_id"], errors="coerce")
+    quantite = pd.to_numeric(pre_valid["quantite"], errors="coerce")
+    montant = pd.to_numeric(
+        pre_valid["montant_total"].str.replace(",", ".", regex=False),
+        errors="coerce",
+    )
+    date_vente = pd.to_datetime(pre_valid["date_vente"], errors="coerce")
+
+    reasons_2 = reasons_2.mask(
+        client_id.isna() | (client_id % 1 != 0) | ~client_id.isin(valid_client_ids),
+        "client_id inconnu",
+    )
+    reasons_2 = reasons_2.mask(
+        (reasons_2 == "")
+        & (produit_id.isna() | (produit_id % 1 != 0) | ~produit_id.isin(valid_product_ids)),
+        "produit_id inconnu",
+    )
+    reasons_2 = reasons_2.mask(
+        (reasons_2 == "") & (quantite.isna() | (quantite % 1 != 0) | (quantite <= 0)),
+        "quantite invalide",
+    )
+    reasons_2 = reasons_2.mask(
+        (reasons_2 == "") & (montant.isna() | (montant <= 0)),
+        "montant_total invalide",
+    )
+    reasons_2 = reasons_2.mask(
+        (reasons_2 == "") & (date_vente.isna() | (date_vente > pd.Timestamp(now))),
+        "date_vente invalide",
+    )
+
+    df_valid, post_rejected = _split_valid_rejected(pre_valid, reasons_2)
+    if not df_valid.empty:
+        df_valid["client_id"] = pd.to_numeric(df_valid["client_id"]).astype(int)
+        df_valid["produit_id"] = pd.to_numeric(df_valid["produit_id"]).astype(int)
+        df_valid["quantite"] = pd.to_numeric(df_valid["quantite"]).astype(int)
+        df_valid["montant_total"] = pd.to_numeric(
+            df_valid["montant_total"].str.replace(",", ".", regex=False)
+        ).round(2)
+        df_valid["date_vente"] = pd.to_datetime(df_valid["date_vente"])
+        df_valid["date_traitement"] = now
+
+    df_rejected = pd.concat([pre_rejected, post_rejected], ignore_index=True)
+    return df_valid.reset_index(drop=True), df_rejected

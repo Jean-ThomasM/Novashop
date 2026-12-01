@@ -2,7 +2,12 @@ from datetime import datetime
 
 import pandas as pd
 
-from etl.domain.rules import transform_categories, transform_clients, transform_produits
+from etl.domain.rules import (
+    transform_categories,
+    transform_clients,
+    transform_produits,
+    transform_ventes,
+)
 
 NOW = datetime(2026, 11, 30, 12, 0, 0)
 
@@ -222,4 +227,103 @@ def test_transform_produits_dedup_fk_and_rejects():
         "categorie_id inconnue",
         "prix_unitaire invalide",
         "stock invalide",
+    ]
+
+
+def test_transform_ventes_dedup_fks_and_rejects():
+    valid_clients = {100}
+    valid_products = {10}
+    df_raw = pd.DataFrame(
+        [
+            # Version ancienne de la vente 1 (doit etre ecrasee)
+            {
+                "vente_id": "1",
+                "client_id": "100",
+                "produit_id": "10",
+                "date_vente": "2026-02-01 09:00:00",
+                "quantite": "1",
+                "montant_total": "59.90",
+                "updated_at": "2026-02-01 09:00:00",
+            },
+            # Version recente avec virgule decimale
+            {
+                "vente_id": "1",
+                "client_id": "100",
+                "produit_id": "10",
+                "date_vente": "2026-02-01 09:00:00",
+                "quantite": "2",
+                "montant_total": "119,80",
+                "updated_at": "2026-02-01 09:15:00",
+            },
+            # Rejet 1 : client_id inconnu
+            {
+                "vente_id": "2",
+                "client_id": "999",
+                "produit_id": "10",
+                "date_vente": "2026-02-01 10:00:00",
+                "quantite": "1",
+                "montant_total": "59.90",
+                "updated_at": "2026-02-01 10:00:00",
+            },
+            # Rejet 2 : produit_id inconnu
+            {
+                "vente_id": "3",
+                "client_id": "100",
+                "produit_id": "888",
+                "date_vente": "2026-02-01 10:00:00",
+                "quantite": "1",
+                "montant_total": "59.90",
+                "updated_at": "2026-02-01 10:00:00",
+            },
+            # Rejet 3 : quantite nulle
+            {
+                "vente_id": "4",
+                "client_id": "100",
+                "produit_id": "10",
+                "date_vente": "2026-02-01 10:00:00",
+                "quantite": "0",
+                "montant_total": "59.90",
+                "updated_at": "2026-02-01 10:00:00",
+            },
+            # Rejet 4 : montant negatif
+            {
+                "vente_id": "5",
+                "client_id": "100",
+                "produit_id": "10",
+                "date_vente": "2026-02-01 10:00:00",
+                "quantite": "1",
+                "montant_total": "-10.00",
+                "updated_at": "2026-02-01 10:00:00",
+            },
+            # Rejet 5 : date_vente dans le futur
+            {
+                "vente_id": "6",
+                "client_id": "100",
+                "produit_id": "10",
+                "date_vente": "2099-01-01 10:00:00",
+                "quantite": "1",
+                "montant_total": "59.90",
+                "updated_at": "2026-02-01 10:00:00",
+            },
+        ]
+    )
+
+    valid, rejected = transform_ventes(df_raw, valid_clients, valid_products, NOW)
+
+    assert len(valid) == 1
+    row = valid.iloc[0]
+    assert row["vente_id"] == 1
+    assert row["client_id"] == 100
+    assert row["produit_id"] == 10
+    assert row["quantite"] == 2
+    assert row["montant_total"] == 119.80
+    assert row["date_traitement"] == NOW
+
+    assert len(rejected) == 5
+    assert list(rejected["motif_rejet"]) == [
+        "client_id inconnu",
+        "produit_id inconnu",
+        "quantite invalide",
+        "montant_total invalide",
+        "date_vente invalide",
     ]
