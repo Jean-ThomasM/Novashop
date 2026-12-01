@@ -1,6 +1,10 @@
+import re
 from datetime import datetime
 
 import pandas as pd
+
+EMAIL_REGEX = re.compile(r"^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$")
+CP_REGEX = re.compile(r"^[0-9]{5}$")
 
 
 def _strip_all(df: pd.DataFrame) -> pd.DataFrame:
@@ -49,3 +53,66 @@ def transform_categories(df_raw: pd.DataFrame, now: datetime) -> tuple[pd.DataFr
     df_valid["date_traitement"] = now
 
     return df_valid, df_rejected.reset_index(drop=True)
+
+
+def transform_clients(df_raw: pd.DataFrame, now: datetime) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Nettoie, dedoublonne, normalise et valide le referentiel clients."""
+    df = _strip_all(df_raw)
+
+    # Etape 1 : validation minimale (PK + timestamp) avant dedoublonnage
+    reasons_1 = pd.Series("", index=df.index)
+    client_id = pd.to_numeric(df["client_id"], errors="coerce")
+    updated_at = pd.to_datetime(df["updated_at"], errors="coerce")
+
+    reasons_1 = reasons_1.mask(client_id.isna() | (client_id % 1 != 0), "client_id invalide")
+    reasons_1 = reasons_1.mask((reasons_1 == "") & updated_at.isna(), "updated_at invalide")
+
+    pre_valid, pre_rejected = _split_valid_rejected(df, reasons_1)
+    if pre_valid.empty:
+        return pre_valid, pre_rejected
+
+    # Etape 2 : dedoublonnage chronologique sur client_id
+    pre_valid["client_id"] = pd.to_numeric(pre_valid["client_id"]).astype(int)
+    pre_valid["updated_at"] = pd.to_datetime(pre_valid["updated_at"])
+    pre_valid = (
+        pre_valid.sort_values("updated_at")
+        .drop_duplicates("client_id", keep="last")
+        .reset_index(drop=True)
+    )
+
+    # Etape 3 : normalisation des champs
+    pre_valid["nom"] = pre_valid["nom"].str.upper()
+    pre_valid["prenom"] = pre_valid["prenom"].str.title()
+    pre_valid["email"] = pre_valid["email"].str.lower()
+    pre_valid["telephone"] = pre_valid["telephone"].replace({"": None})
+
+    # Etape 4 : controles des regles metier
+    reasons_2 = pd.Series("", index=pre_valid.index)
+    dob = pd.to_datetime(pre_valid["date_naissance"], format="%Y-%m-%d", errors="coerce")
+
+    reasons_2 = reasons_2.mask(pre_valid["nom"] == "", "nom vide")
+    reasons_2 = reasons_2.mask((reasons_2 == "") & (pre_valid["prenom"] == ""), "prenom vide")
+    reasons_2 = reasons_2.mask(
+        (reasons_2 == "") & ~pre_valid["email"].str.match(EMAIL_REGEX),
+        "email invalide",
+    )
+    reasons_2 = reasons_2.mask(
+        (reasons_2 == "") & ~pre_valid["code_postal"].str.match(CP_REGEX),
+        "code_postal invalide",
+    )
+    reasons_2 = reasons_2.mask((reasons_2 == "") & (pre_valid["adresse"] == ""), "adresse vide")
+    reasons_2 = reasons_2.mask((reasons_2 == "") & (pre_valid["ville"] == ""), "ville vide")
+    reasons_2 = reasons_2.mask(
+        (reasons_2 == "") & (dob.isna() | (dob > pd.Timestamp(now))),
+        "date_naissance invalide",
+    )
+
+    df_valid, post_rejected = _split_valid_rejected(pre_valid, reasons_2)
+    if not df_valid.empty:
+        df_valid["date_naissance"] = pd.to_datetime(
+            df_valid["date_naissance"], format="%Y-%m-%d"
+        ).dt.date
+        df_valid["date_traitement"] = now
+
+    df_rejected = pd.concat([pre_rejected, post_rejected], ignore_index=True)
+    return df_valid.reset_index(drop=True), df_rejected
