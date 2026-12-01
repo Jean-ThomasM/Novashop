@@ -1,12 +1,13 @@
-# Python-generated files
+.venv/
+.env
+.DS_Store
 __pycache__/
-*.py[oc]
-build/
-dist/
-wheels/
-*.egg-info
-
-# Virtual environments
-.venv
-
-.zip
+*.pyc
+.pytest_cache/
+.ruff_cache/
+logs/*.csv
+rejects/*
+backups/*
+airflow/logs/*
+dbt_novashop/target/
+dbt_novashop/dbt_packages/

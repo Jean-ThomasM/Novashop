@@ -14,7 +14,7 @@ services:
       - pg_data:/var/lib/postgresql/data
       - ./docker/postgres:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d postgres"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -33,8 +33,9 @@ services:
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
       AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/airflow
       AIRFLOW__CORE__DAGS_FOLDER: /opt/novashop/airflow/dags
+      AIRFLOW__LOGGING__BASE_LOG_FOLDER: /opt/novashop/airflow/logs
       AIRFLOW__CORE__LOAD_EXAMPLES: "False"
-      AIRFLOW__WEBSERVER__SECRET_KEY: "novashop_local_secret_key"
+      AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY}
       PYTHONPATH: /opt/novashop
     ports:
       - "8080:8080"
@@ -42,11 +43,15 @@ services:
       - ./etl:/opt/novashop/etl
       - ./dbt_novashop:/opt/novashop/dbt_novashop
       - ./airflow/dags:/opt/novashop/airflow/dags
+      - ./airflow/logs:/opt/novashop/airflow/logs
       - ./sources:/opt/novashop/sources
       - ./rejects:/opt/novashop/rejects
       - ./logs:/opt/novashop/logs
       - ./tests:/opt/novashop/tests
-    command: standalone
+    command: >
+      bash -c "airflow db migrate &&
+      airflow users create --username $${AIRFLOW_ADMIN_USER} --password $${AIRFLOW_ADMIN_PASSWORD} --firstname Admin --lastname NovaShop --role Admin --email admin@novashop.local || true &&
+      exec airflow standalone"
 
 volumes:
   pg_data:

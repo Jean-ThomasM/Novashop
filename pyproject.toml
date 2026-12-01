@@ -1,35 +1,25 @@
 [project]
 name = "novashop"
 version = "0.1.0"
-description = "Add your description here"
-readme = "README.md"
+description = "Chaine de donnees locale NovaShop (ETL Python, PostgreSQL, dbt, Airflow)"
 authors = [
-    { name = "Jean-Thomas Miquelot", email = "miquelot.jeanthomas@gmail.com" }
+    { name = "Jean-Thomas Miquelot", email = "miquelot.jeanthomas@gmail.com" },
 ]
 requires-python = ">=3.12"
 dependencies = [
     "dbt-postgres>=1.11.0",
-    "pandas>=3.1.1",
-    "pathlib>=1.0.1",
-    "polars>=2.2.0",
-    "psycopg>=3.3.9",
-    "pydantic>=2.14.4",
+    "pandas>=2.2.0",
+    "psycopg[binary]>=3.3.9",
+    "pydantic-settings>=2.6.0",
+    "requests>=2.32.0",
 ]
 
-[project.scripts]
-novashop = "novashop:main"
-
-[build-system]
-requires = ["uv_build>=0.12.10,<0.13.0"]
-build-backend = "uv_build"
+[tool.uv]
+package = false
 
 [dependency-groups]
-dev = [
-    "jupyter>=1.1.1",
-    "pytest>=9.2.0",
-    "ruff>=0.17.6",
-]
+dev = ["jupyter>=1.1.1", "pytest>=9.2.0", "ruff>=0.17.6"]
 
 [tool.ruff]
 line-length = 100
-target-version =  "py312"
+target-version = "py312"
