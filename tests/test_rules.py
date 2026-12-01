@@ -2,7 +2,7 @@ from datetime import datetime
 
 import pandas as pd
 
-from etl.domain.rules import transform_categories, transform_clients
+from etl.domain.rules import transform_categories, transform_clients, transform_produits
 
 NOW = datetime(2026, 11, 30, 12, 0, 0)
 
@@ -151,4 +151,75 @@ def test_transform_clients_dedup_normalization_and_rejects():
         "email invalide",
         "code_postal invalide",
         "date_naissance invalide",
+    ]
+
+
+def test_transform_produits_dedup_fk_and_rejects():
+    valid_categories = {1, 2}
+    df_raw = pd.DataFrame(
+        [
+            # Version ancienne du produit 10 (doit etre ecrasee)
+            {
+                "produit_id": "10",
+                "nom": "Clavier V1",
+                "categorie_id": "1",
+                "prix_unitaire": "49.90",
+                "stock": "5",
+                "updated_at": "2026-01-01 10:00:00",
+            },
+            # Version recente avec virgule decimale
+            {
+                "produit_id": "10",
+                "nom": "  Clavier Mecanique  ",
+                "categorie_id": "1",
+                "prix_unitaire": "59,90",
+                "stock": "12",
+                "updated_at": "2026-02-01 10:00:00",
+            },
+            # Rejet 1 : categorie_id absente du referentiel
+            {
+                "produit_id": "11",
+                "nom": "Ecran 4K",
+                "categorie_id": "99",
+                "prix_unitaire": "299.00",
+                "stock": "3",
+                "updated_at": "2026-02-01 10:00:00",
+            },
+            # Rejet 2 : prix nul ou negatif
+            {
+                "produit_id": "12",
+                "nom": "Souris",
+                "categorie_id": "2",
+                "prix_unitaire": "0",
+                "stock": "10",
+                "updated_at": "2026-02-01 10:00:00",
+            },
+            # Rejet 3 : stock negatif
+            {
+                "produit_id": "13",
+                "nom": "Casque",
+                "categorie_id": "2",
+                "prix_unitaire": "79.00",
+                "stock": "-2",
+                "updated_at": "2026-02-01 10:00:00",
+            },
+        ]
+    )
+
+    valid, rejected = transform_produits(df_raw, valid_categories, NOW)
+
+    assert len(valid) == 1
+    row = valid.iloc[0]
+    assert row["produit_id"] == 10
+    assert row["nom"] == "Clavier Mecanique"
+    assert row["categorie_id"] == 1
+    assert row["prix_unitaire"] == 59.90
+    assert row["stock"] == 12
+    assert row["date_traitement"] == NOW
+
+    assert len(rejected) == 3
+    assert list(rejected["motif_rejet"]) == [
+        "categorie_id inconnue",
+        "prix_unitaire invalide",
+        "stock invalide",
     ]

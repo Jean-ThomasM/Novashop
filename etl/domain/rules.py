@@ -115,3 +115,68 @@ def transform_clients(df_raw: pd.DataFrame, now: datetime) -> tuple[pd.DataFrame
 
     df_rejected = pd.concat([pre_rejected, post_rejected], ignore_index=True)
     return df_valid.reset_index(drop=True), df_rejected
+
+
+def transform_produits(
+    df_raw: pd.DataFrame,
+    valid_category_ids: set[int],
+    now: datetime,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Nettoie, dedoublonne et valide le catalogue produits (avec controle FK)."""
+    df = _strip_all(df_raw)
+
+    # Etape 1 : validation minimale (PK + timestamp) avant dedoublonnage
+    reasons_1 = pd.Series("", index=df.index)
+    prod_id = pd.to_numeric(df["produit_id"], errors="coerce")
+    updated_at = pd.to_datetime(df["updated_at"], errors="coerce")
+
+    reasons_1 = reasons_1.mask(prod_id.isna() | (prod_id % 1 != 0), "produit_id invalide")
+    reasons_1 = reasons_1.mask((reasons_1 == "") & updated_at.isna(), "updated_at invalide")
+
+    pre_valid, pre_rejected = _split_valid_rejected(df, reasons_1)
+    if pre_valid.empty:
+        return pre_valid, pre_rejected
+
+    # Etape 2 : dedoublonnage chronologique sur produit_id
+    pre_valid["produit_id"] = pd.to_numeric(pre_valid["produit_id"]).astype(int)
+    pre_valid["updated_at"] = pd.to_datetime(pre_valid["updated_at"])
+    pre_valid = (
+        pre_valid.sort_values("updated_at")
+        .drop_duplicates("produit_id", keep="last")
+        .reset_index(drop=True)
+    )
+
+    # Etape 3 : controles des regles metier et integrite referentielle
+    reasons_2 = pd.Series("", index=pre_valid.index)
+    cat_id = pd.to_numeric(pre_valid["categorie_id"], errors="coerce")
+    prix = pd.to_numeric(
+        pre_valid["prix_unitaire"].str.replace(",", ".", regex=False),
+        errors="coerce",
+    )
+    stock = pd.to_numeric(pre_valid["stock"], errors="coerce")
+
+    reasons_2 = reasons_2.mask(pre_valid["nom"] == "", "nom vide")
+    reasons_2 = reasons_2.mask(
+        (reasons_2 == "") & (cat_id.isna() | (cat_id % 1 != 0) | ~cat_id.isin(valid_category_ids)),
+        "categorie_id inconnue",
+    )
+    reasons_2 = reasons_2.mask(
+        (reasons_2 == "") & (prix.isna() | (prix <= 0)),
+        "prix_unitaire invalide",
+    )
+    reasons_2 = reasons_2.mask(
+        (reasons_2 == "") & (stock.isna() | (stock % 1 != 0) | (stock < 0)),
+        "stock invalide",
+    )
+
+    df_valid, post_rejected = _split_valid_rejected(pre_valid, reasons_2)
+    if not df_valid.empty:
+        df_valid["categorie_id"] = pd.to_numeric(df_valid["categorie_id"]).astype(int)
+        df_valid["prix_unitaire"] = pd.to_numeric(
+            df_valid["prix_unitaire"].str.replace(",", ".", regex=False)
+        ).round(2)
+        df_valid["stock"] = pd.to_numeric(df_valid["stock"]).astype(int)
+        df_valid["date_traitement"] = now
+
+    df_rejected = pd.concat([pre_rejected, post_rejected], ignore_index=True)
+    return df_valid.reset_index(drop=True), df_rejected
