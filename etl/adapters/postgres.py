@@ -8,11 +8,11 @@ def _to_py_datetime(val: object) -> datetime:
     """Convertit un Timestamp Pandas en datetime natif Python pour psycopg."""
     if hasattr(val, "to_pydatetime"):
         return val.to_pydatetime()
-    return val
+    return val  # type: ignore[return-value]
 
 
-def upsert_categories(df: pd.Dataframe, dsn: str) -> int:
-    """Insere ou met à jour les categories valides dans oltp.categories."""
+def upsert_categories(df: pd.DataFrame, dsn: str) -> int:
+    """Insere ou met a jour les categories valides dans oltp.categories."""
     if df.empty:
         return 0
 
@@ -24,7 +24,7 @@ def upsert_categories(df: pd.Dataframe, dsn: str) -> int:
             date_traitement
         )
         VALUES (%s, %s, %s, %s)
-        ON CONFLICT (categories_id) DO UPDATE SET
+        ON CONFLICT (categorie_id) DO UPDATE SET
             libelle = EXCLUDED.libelle,
             updated_at = EXCLUDED.updated_at,
             date_traitement = EXCLUDED.date_traitement
@@ -41,7 +41,8 @@ def upsert_categories(df: pd.Dataframe, dsn: str) -> int:
         for row in df.itertuples(index=False)
     ]
 
-    with psycopg.connect(dsn) as conn, conn.cursor() as cur:
-        cur.executemany(sql, rows)
+    with psycopg.connect(dsn) as conn:
+        with conn.cursor() as cur:
+            cur.executemany(sql, rows)
 
     return len(rows)
