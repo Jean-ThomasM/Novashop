@@ -150,32 +150,26 @@ def transform_produits(
     reasons_2 = pd.Series("", index=pre_valid.index)
     cat_id = pd.to_numeric(pre_valid["categorie_id"], errors="coerce")
     prix = pd.to_numeric(
-        pre_valid["prix_unitaire"].str.replace(",", ".", regex=False),
+        pre_valid["prix"].str.replace(",", ".", regex=False),
         errors="coerce",
     )
-    stock = pd.to_numeric(pre_valid["stock"], errors="coerce")
 
-    reasons_2 = reasons_2.mask(pre_valid["nom"] == "", "nom vide")
+    reasons_2 = reasons_2.mask(pre_valid["libelle"] == "", "libelle vide")
     reasons_2 = reasons_2.mask(
         (reasons_2 == "") & (cat_id.isna() | (cat_id % 1 != 0) | ~cat_id.isin(valid_category_ids)),
         "categorie_id inconnue",
     )
     reasons_2 = reasons_2.mask(
         (reasons_2 == "") & (prix.isna() | (prix <= 0)),
-        "prix_unitaire invalide",
-    )
-    reasons_2 = reasons_2.mask(
-        (reasons_2 == "") & (stock.isna() | (stock % 1 != 0) | (stock < 0)),
-        "stock invalide",
+        "prix invalide",
     )
 
     df_valid, post_rejected = _split_valid_rejected(pre_valid, reasons_2)
     if not df_valid.empty:
         df_valid["categorie_id"] = pd.to_numeric(df_valid["categorie_id"]).astype(int)
-        df_valid["prix_unitaire"] = pd.to_numeric(
-            df_valid["prix_unitaire"].str.replace(",", ".", regex=False)
-        ).round(2)
-        df_valid["stock"] = pd.to_numeric(df_valid["stock"]).astype(int)
+        df_valid["prix"] = pd.to_numeric(df_valid["prix"].str.replace(",", ".", regex=False)).round(
+            2
+        )
         df_valid["date_traitement"] = now
 
     df_rejected = pd.concat([pre_rejected, post_rejected], ignore_index=True)
@@ -191,26 +185,19 @@ def transform_ventes(
     """Nettoie, dedoublonne et valide les ventes (double controle FK)."""
     df = _strip_all(df_raw)
 
-    # Etape 1 : validation minimale (PK + timestamp) avant dedoublonnage
+    # Etape 1 : validation minimale de la PK avant dedoublonnage
     reasons_1 = pd.Series("", index=df.index)
     vente_id = pd.to_numeric(df["vente_id"], errors="coerce")
-    updated_at = pd.to_datetime(df["updated_at"], errors="coerce")
 
     reasons_1 = reasons_1.mask(vente_id.isna() | (vente_id % 1 != 0), "vente_id invalide")
-    reasons_1 = reasons_1.mask((reasons_1 == "") & updated_at.isna(), "updated_at invalide")
 
     pre_valid, pre_rejected = _split_valid_rejected(df, reasons_1)
     if pre_valid.empty:
         return pre_valid, pre_rejected
 
-    # Etape 2 : dedoublonnage chronologique sur vente_id
+    # Etape 2 : dedoublonnage sur vente_id (derniere occurrence du fichier)
     pre_valid["vente_id"] = pd.to_numeric(pre_valid["vente_id"]).astype(int)
-    pre_valid["updated_at"] = pd.to_datetime(pre_valid["updated_at"])
-    pre_valid = (
-        pre_valid.sort_values("updated_at")
-        .drop_duplicates("vente_id", keep="last")
-        .reset_index(drop=True)
-    )
+    pre_valid = pre_valid.drop_duplicates("vente_id", keep="last").reset_index(drop=True)
 
     # Etape 3 : controles d'integrite referentielle et regles metier
     reasons_2 = pd.Series("", index=pre_valid.index)
@@ -218,7 +205,7 @@ def transform_ventes(
     produit_id = pd.to_numeric(pre_valid["produit_id"], errors="coerce")
     quantite = pd.to_numeric(pre_valid["quantite"], errors="coerce")
     montant = pd.to_numeric(
-        pre_valid["montant_total"].str.replace(",", ".", regex=False),
+        pre_valid["montant"].str.replace(",", ".", regex=False),
         errors="coerce",
     )
     date_vente = pd.to_datetime(pre_valid["date_vente"], errors="coerce")
@@ -238,7 +225,7 @@ def transform_ventes(
     )
     reasons_2 = reasons_2.mask(
         (reasons_2 == "") & (montant.isna() | (montant <= 0)),
-        "montant_total invalide",
+        "montant invalide",
     )
     reasons_2 = reasons_2.mask(
         (reasons_2 == "") & (date_vente.isna() | (date_vente > pd.Timestamp(now))),
@@ -250,8 +237,8 @@ def transform_ventes(
         df_valid["client_id"] = pd.to_numeric(df_valid["client_id"]).astype(int)
         df_valid["produit_id"] = pd.to_numeric(df_valid["produit_id"]).astype(int)
         df_valid["quantite"] = pd.to_numeric(df_valid["quantite"]).astype(int)
-        df_valid["montant_total"] = pd.to_numeric(
-            df_valid["montant_total"].str.replace(",", ".", regex=False)
+        df_valid["montant"] = pd.to_numeric(
+            df_valid["montant"].str.replace(",", ".", regex=False)
         ).round(2)
         df_valid["date_vente"] = pd.to_datetime(df_valid["date_vente"])
         df_valid["date_traitement"] = now

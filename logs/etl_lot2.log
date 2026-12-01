@@ -1,0 +1,6 @@
+2026-12-01 16:13:07 | INFO | novashop.etl.lot2 | Demarrage ETL lot=lot2 | dag_id=manual_cli | task_id=etl_oltp
+2026-12-01 16:13:07 | INFO | novashop.etl.lot2 | categories : 9 charges | 0 rejetes
+2026-12-01 16:13:07 | INFO | novashop.etl.lot2 | clients    : 550 charges | 0 rejetes
+2026-12-01 16:13:07 | INFO | novashop.etl.lot2 | produits   : 85 charges | 0 rejetes
+2026-12-01 16:13:07 | INFO | novashop.etl.lot2 | ventes     : 5000 charges | 0 rejetes
+2026-12-01 16:13:07 | INFO | novashop.etl.lot2 | Fin ETL lot=lot2 avec succes

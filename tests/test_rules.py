@@ -166,46 +166,41 @@ def test_transform_produits_dedup_fk_and_rejects():
             # Version ancienne du produit 10 (doit etre ecrasee)
             {
                 "produit_id": "10",
-                "nom": "Clavier V1",
+                "libelle": "Robe V1",
                 "categorie_id": "1",
-                "prix_unitaire": "49.90",
-                "stock": "5",
+                "prix": "29.90",
                 "updated_at": "2026-01-01 10:00:00",
             },
             # Version recente avec virgule decimale
             {
                 "produit_id": "10",
-                "nom": "  Clavier Mecanique  ",
+                "libelle": "  Robe d'ete  ",
                 "categorie_id": "1",
-                "prix_unitaire": "59,90",
-                "stock": "12",
+                "prix": "38,34",
                 "updated_at": "2026-02-01 10:00:00",
             },
-            # Rejet 1 : categorie_id absente du referentiel
+            # Rejet 1 : libelle vide
             {
                 "produit_id": "11",
-                "nom": "Ecran 4K",
-                "categorie_id": "99",
-                "prix_unitaire": "299.00",
-                "stock": "3",
+                "libelle": "   ",
+                "categorie_id": "1",
+                "prix": "19.90",
                 "updated_at": "2026-02-01 10:00:00",
             },
-            # Rejet 2 : prix nul ou negatif
+            # Rejet 2 : categorie_id absente du referentiel
             {
                 "produit_id": "12",
-                "nom": "Souris",
-                "categorie_id": "2",
-                "prix_unitaire": "0",
-                "stock": "10",
+                "libelle": "Ecran 4K",
+                "categorie_id": "99",
+                "prix": "299.00",
                 "updated_at": "2026-02-01 10:00:00",
             },
-            # Rejet 3 : stock negatif
+            # Rejet 3 : prix nul ou negatif
             {
                 "produit_id": "13",
-                "nom": "Casque",
+                "libelle": "Souris",
                 "categorie_id": "2",
-                "prix_unitaire": "79.00",
-                "stock": "-2",
+                "prix": "0",
                 "updated_at": "2026-02-01 10:00:00",
             },
         ]
@@ -216,17 +211,16 @@ def test_transform_produits_dedup_fk_and_rejects():
     assert len(valid) == 1
     row = valid.iloc[0]
     assert row["produit_id"] == 10
-    assert row["nom"] == "Clavier Mecanique"
+    assert row["libelle"] == "Robe d'ete"
     assert row["categorie_id"] == 1
-    assert row["prix_unitaire"] == 59.90
-    assert row["stock"] == 12
+    assert row["prix"] == 38.34
     assert row["date_traitement"] == NOW
 
     assert len(rejected) == 3
     assert list(rejected["motif_rejet"]) == [
+        "libelle vide",
         "categorie_id inconnue",
-        "prix_unitaire invalide",
-        "stock invalide",
+        "prix invalide",
     ]
 
 
@@ -235,75 +229,68 @@ def test_transform_ventes_dedup_fks_and_rejects():
     valid_products = {10}
     df_raw = pd.DataFrame(
         [
-            # Version ancienne de la vente 1 (doit etre ecrasee)
+            # Version initiale de la vente 1 (ecrasee par la ligne suivante)
             {
                 "vente_id": "1",
+                "date_vente": "2026-02-01",
                 "client_id": "100",
                 "produit_id": "10",
-                "date_vente": "2026-02-01 09:00:00",
                 "quantite": "1",
-                "montant_total": "59.90",
-                "updated_at": "2026-02-01 09:00:00",
+                "montant": "38.34",
             },
-            # Version recente avec virgule decimale
+            # Doublon corrigé avec virgule decimale
             {
                 "vente_id": "1",
+                "date_vente": "2026-02-01",
                 "client_id": "100",
                 "produit_id": "10",
-                "date_vente": "2026-02-01 09:00:00",
                 "quantite": "2",
-                "montant_total": "119,80",
-                "updated_at": "2026-02-01 09:15:00",
+                "montant": "76,68",
             },
             # Rejet 1 : client_id inconnu
             {
                 "vente_id": "2",
+                "date_vente": "2026-02-01",
                 "client_id": "999",
                 "produit_id": "10",
-                "date_vente": "2026-02-01 10:00:00",
                 "quantite": "1",
-                "montant_total": "59.90",
-                "updated_at": "2026-02-01 10:00:00",
+                "montant": "38.34",
             },
             # Rejet 2 : produit_id inconnu
             {
                 "vente_id": "3",
+                "date_vente": "2026-02-01",
                 "client_id": "100",
                 "produit_id": "888",
-                "date_vente": "2026-02-01 10:00:00",
                 "quantite": "1",
-                "montant_total": "59.90",
-                "updated_at": "2026-02-01 10:00:00",
+                "montant": "38.34",
             },
             # Rejet 3 : quantite nulle
             {
                 "vente_id": "4",
+                "date_vente": "2026-02-01",
                 "client_id": "100",
                 "produit_id": "10",
-                "date_vente": "2026-02-01 10:00:00",
                 "quantite": "0",
-                "montant_total": "59.90",
-                "updated_at": "2026-02-01 10:00:00",
+                "montant": "38.34",
             },
             # Rejet 4 : montant negatif
             {
                 "vente_id": "5",
+                "date_vente": "2026-02-01",
                 "client_id": "100",
                 "produit_id": "10",
-                "date_vente": "2026-02-01 10:00:00",
                 "quantite": "1",
-                "montant_total": "-10.00",
-                "updated_at": "2026-02-01 10:00:00",
+                "montant": "-10.00",
             },
             # Rejet 5 : date_vente dans le futur
             {
                 "vente_id": "6",
+                "date_vente": "2099-01-01",
                 "client_id": "100",
                 "produit_id": "10",
-                "date_vente": "2099-01-01 10:00:00",
                 "quantite": "1",
-                "montant_total": "59.90",
-                "updated_at": "2026-02-01 10:00:00",
+                "montant": "38.34",
             },
         ]
     )
@@ -316,7 +303,7 @@ def test_transform_ventes_dedup_fks_and_rejects():
     assert row["client_id"] == 100
     assert row["produit_id"] == 10
     assert row["quantite"] == 2
-    assert row["montant_total"] == 119.80
+    assert row["montant"] == 76.68
     assert row["date_traitement"] == NOW
 
     assert len(rejected) == 5
@@ -324,6 +311,6 @@ def test_transform_ventes_dedup_fks_and_rejects():
         "client_id inconnu",
         "produit_id inconnu",
         "quantite invalide",
-        "montant_total invalide",
+        "montant invalide",
         "date_vente invalide",
     ]
