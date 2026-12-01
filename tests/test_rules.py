@@ -2,7 +2,7 @@ from datetime import datetime
 
 import pandas as pd
 
-from etl.domain.rules import transform_categories
+from etl.domain.rules import transform_categories, transform_clients
 
 NOW = datetime(2026, 11, 30, 12, 0, 0)
 
@@ -61,3 +61,94 @@ def test_transform_categories_handles_nan_and_none():
     assert valid.empty
     assert len(rejected) == 2
     assert list(rejected["motif_rejet"]) == ["libelle vide", "libelle vide"]
+
+
+def test_transform_clients_dedup_normalization_and_rejects():
+    df_raw = pd.DataFrame(
+        [
+            # Doublon ancien (doit etre ecrase)
+            {
+                "client_id": "1",
+                "nom": "dupont",
+                "prenom": "jean",
+                "email": "JEAN@EXAMPLE.COM",
+                "telephone": "",
+                "adresse": "1 rue A",
+                "ville": "Nice",
+                "code_postal": "06000",
+                "date_naissance": "1990-05-10",
+                "updated_at": "2026-01-01 10:00:00",
+            },
+            # Doublon recent avec normalisation et CP commencant par 0
+            {
+                "client_id": "1",
+                "nom": "  dupont ",
+                "prenom": " jean-thomas ",
+                "email": "JEAN@EXAMPLE.COM",
+                "telephone": "",
+                "adresse": "2 rue B",
+                "ville": "Nice",
+                "code_postal": "06000",
+                "date_naissance": "1990-05-10",
+                "updated_at": "2026-02-01 10:00:00",
+            },
+            # Rejet email invalide
+            {
+                "client_id": "2",
+                "nom": "Martin",
+                "prenom": "Luc",
+                "email": "pas-un-email",
+                "telephone": "0601020304",
+                "adresse": "3 rue C",
+                "ville": "Lyon",
+                "code_postal": "69003",
+                "date_naissance": "1985-01-01",
+                "updated_at": "2026-02-01 10:00:00",
+            },
+            # Rejet code postal sur 4 chiffres
+            {
+                "client_id": "3",
+                "nom": "Bernard",
+                "prenom": "Paul",
+                "email": "paul@example.com",
+                "telephone": "",
+                "adresse": "4 rue D",
+                "ville": "Paris",
+                "code_postal": "7501",
+                "date_naissance": "1985-01-01",
+                "updated_at": "2026-02-01 10:00:00",
+            },
+            # Rejet date de naissance future
+            {
+                "client_id": "4",
+                "nom": "Petit",
+                "prenom": "Leo",
+                "email": "leo@example.com",
+                "telephone": "",
+                "adresse": "5 rue E",
+                "ville": "Lille",
+                "code_postal": "59000",
+                "date_naissance": "2099-01-01",
+                "updated_at": "2026-02-01 10:00:00",
+            },
+        ]
+    )
+
+    valid, rejected = transform_clients(df_raw, NOW)
+
+    assert len(valid) == 1
+    row = valid.iloc[0]
+    assert row["client_id"] == 1
+    assert row["nom"] == "DUPONT"
+    assert row["prenom"] == "Jean-Thomas"
+    assert row["email"] == "jean@example.com"
+    assert row["telephone"] is None
+    assert row["code_postal"] == "06000"
+    assert row["adresse"] == "2 rue B"
+
+    assert len(rejected) == 3
+    assert list(rejected["motif_rejet"]) == [
+        "email invalide",
+        "code_postal invalide",
+        "date_naissance invalide",
+    ]

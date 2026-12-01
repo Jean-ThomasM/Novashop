@@ -8,9 +8,8 @@ CP_REGEX = re.compile(r"^[0-9]{5}$")
 
 
 def _strip_all(df: pd.DataFrame) -> pd.DataFrame:
-    """Remplace les valeurs manquantes par "" et
-    supprime les espaces superflus autour de chaque cellule texte."""
-    return df.fillna("").astype(str).apply(lambda col: col.str.strip())
+    """Neutralise les NaN/None en chaine vide puis nettoie les espaces."""
+    return df.astype(object).fillna("").astype(str).apply(lambda col: col.str.strip())
 
 
 def _split_valid_rejected(
