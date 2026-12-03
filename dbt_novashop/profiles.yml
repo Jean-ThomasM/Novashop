@@ -1,0 +1,15 @@
+novashop:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('DB_HOST', 'localhost') }}"
+      port: "{{ env_var('DB_PORT', '5432') | as_number }}"
+      dbname: "{{ env_var('DB_NAME', 'novashop') }}"
+      user: "{{ env_var('ENGINEER_USER') }}"
+      password: "{{ env_var('ENGINEER_PASSWORD') }}"
+      # Les objets appartiennent au role engineer : les droits par defaut
+      # (SELECT pour analyst sur olap) s'appliquent ainsi aux tables dbt.
+      role: engineer
+      schema: olap
+      threads: 4

@@ -1,0 +1,18 @@
+name: novashop
+version: "1.0.0"
+profile: novashop
+
+model-paths: ["models"]
+snapshot-paths: ["snapshots"]
+macro-paths: ["macros"]
+clean-targets: ["target", "dbt_packages"]
+
+models:
+  novashop:
+    olap:
+      +schema: olap
+      +materialized: table
+
+snapshots:
+  novashop:
+    +schema: snapshots

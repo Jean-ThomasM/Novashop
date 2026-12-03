@@ -1,0 +1,10 @@
+version: 2
+
+sources:
+  - name: oltp
+    schema: oltp
+    tables:
+      - name: categories
+      - name: clients
+      - name: produits
+      - name: ventes
