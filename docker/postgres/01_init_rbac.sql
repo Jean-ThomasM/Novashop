@@ -12,8 +12,14 @@ CREATE SCHEMA olap;
 CREATE ROLE engineer NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
 CREATE ROLE analyst NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
 
-CREATE USER eng_jthomas WITH PASSWORD 'eng_secret_local' IN ROLE engineer;
-CREATE USER ana_viewer WITH PASSWORD 'ana_secret_local' IN ROLE analyst;
+-- Utilisateurs nominatifs : identifiants lus dans l'environnement (.env)
+\getenv engineer_user ENGINEER_USER
+\getenv engineer_password ENGINEER_PASSWORD
+\getenv analyst_user ANALYST_USER
+\getenv analyst_password ANALYST_PASSWORD
+
+CREATE USER :"engineer_user" WITH PASSWORD :'engineer_password' IN ROLE engineer;
+CREATE USER :"analyst_user" WITH PASSWORD :'analyst_password' IN ROLE analyst;
 
 GRANT CONNECT ON DATABASE novashop TO engineer;
 GRANT ALL PRIVILEGES ON SCHEMA oltp, snapshots, olap TO engineer;

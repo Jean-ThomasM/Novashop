@@ -8,6 +8,10 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: postgres
+      ENGINEER_USER: ${ENGINEER_USER}
+      ENGINEER_PASSWORD: ${ENGINEER_PASSWORD}
+      ANALYST_USER: ${ANALYST_USER}
+      ANALYST_PASSWORD: ${ANALYST_PASSWORD}
     ports:
       - "5432:5432"
     volumes:
@@ -37,6 +41,12 @@ services:
       AIRFLOW__CORE__LOAD_EXAMPLES: "False"
       AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY}
       PYTHONPATH: /opt/novashop
+      DB_HOST: postgres
+      SOURCES_DIR: /opt/novashop/sources
+      REJECT_DIR: /opt/novashop/rejects
+      LOGS_DIR: /opt/novashop/logs
+      DBT_PROJECT_DIR: /opt/novashop/dbt_novashop
+      DBT_PROFILES_DIR: /opt/novashop/dbt_novashop
     ports:
       - "8080:8080"
     volumes:

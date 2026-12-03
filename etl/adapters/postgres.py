@@ -1,24 +1,30 @@
+from collections.abc import Iterable
 from datetime import date, datetime
 from decimal import Decimal
-from typing import LiteralString
+from typing import Any, LiteralString
 
 import pandas as pd
 import psycopg
 from psycopg import sql
 
 
-def _to_py_datetime(val: object) -> datetime:
+def _to_py_datetime(val: Any) -> datetime:
     """Convertit un Timestamp Pandas en datetime natif Python pour psycopg."""
     if hasattr(val, "to_pydatetime"):
         return val.to_pydatetime()
-    return val  # type: ignore[return-value]
+    return val
 
 
-def _to_py_date(val: object) -> date:
+def _to_py_date(val: Any) -> date:
     """Convertit une valeur date/Timestamp en date natif Python pour psycopg."""
-    if hasattr(val, "date") and callable(val.date):
+    if isinstance(val, datetime):  # inclut pd.Timestamp
         return val.date()
-    return val  # type: ignore[return-value]
+    return val
+
+
+def _records(df: pd.DataFrame) -> Iterable[Any]:
+    """Lignes du DataFrame sous forme de namedtuples (colonnes accessibles par attribut)."""
+    return df.itertuples(index=False)
 
 
 def _execute_many(dsn: str, query: LiteralString, rows: list[tuple]) -> int:
@@ -54,7 +60,7 @@ def upsert_categories(df: pd.DataFrame, dsn: str) -> int:
             _to_py_datetime(row.updated_at),
             _to_py_datetime(row.date_traitement),
         )
-        for row in df.itertuples(index=False)
+        for row in _records(df)
     ]
     return _execute_many(dsn, query, rows)
 
@@ -107,7 +113,7 @@ def upsert_clients(df: pd.DataFrame, dsn: str) -> int:
             _to_py_datetime(row.updated_at),
             _to_py_datetime(row.date_traitement),
         )
-        for row in df.itertuples(index=False)
+        for row in _records(df)
     ]
 
     return _execute_many(dsn, query, rows)
@@ -123,6 +129,13 @@ def fetch_valid_ids(dsn: str, schema: str, table: str, id_column: str) -> set[in
     with psycopg.connect(dsn) as conn, conn.cursor() as cur:
         cur.execute(query)
         return {int(row[0]) for row in cur.fetchall()}
+
+
+def fetch_prix_produits(dsn: str) -> dict[int, float]:
+    """Retourne {produit_id: prix} depuis oltp.produits (controle des ventes)."""
+    with psycopg.connect(dsn) as conn, conn.cursor() as cur:
+        cur.execute("SELECT produit_id, prix FROM oltp.produits")
+        return {int(pid): float(prix) for pid, prix in cur.fetchall()}
 
 
 def upsert_produits(df: pd.DataFrame, dsn: str) -> int:
@@ -158,7 +171,7 @@ def upsert_produits(df: pd.DataFrame, dsn: str) -> int:
             _to_py_datetime(row.updated_at),
             _to_py_datetime(row.date_traitement),
         )
-        for row in df.itertuples(index=False)
+        for row in _records(df)
     ]
 
     return _execute_many(dsn, query, rows)
@@ -193,7 +206,7 @@ def upsert_ventes(df: pd.DataFrame, dsn: str) -> int:
             Decimal(f"{row.montant:.2f}"),
             _to_py_datetime(row.date_traitement),
         )
-        for row in df.itertuples(index=False)
+        for row in _records(df)
     ]
 
     return _execute_many(dsn, query, rows)

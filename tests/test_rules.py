@@ -226,7 +226,7 @@ def test_transform_produits_dedup_fk_and_rejects():
 
 def test_transform_ventes_dedup_fks_and_rejects():
     valid_clients = {100}
-    valid_products = {10}
+    prix_par_produit = {10: 38.34}
     df_raw = pd.DataFrame(
         [
             # Version initiale de la vente 1 (ecrasee par la ligne suivante)
@@ -295,7 +295,7 @@ def test_transform_ventes_dedup_fks_and_rejects():
         ]
     )
 
-    valid, rejected = transform_ventes(df_raw, valid_clients, valid_products, NOW)
+    valid, rejected = transform_ventes(df_raw, valid_clients, prix_par_produit, NOW)
 
     assert len(valid) == 1
     row = valid.iloc[0]
@@ -314,3 +314,64 @@ def test_transform_ventes_dedup_fks_and_rejects():
         "montant invalide",
         "date_vente invalide",
     ]
+
+
+def test_transform_ventes_montant_coherent_avec_prix():
+    base = {"date_vente": "2026-02-01", "client_id": "100", "produit_id": "10", "quantite": "2"}
+    df_raw = pd.DataFrame(
+        [
+            {**base, "vente_id": "1", "montant": "76.68"},  # exact
+            {**base, "vente_id": "2", "montant": "76.69"},  # ecart 0,01 : tolere
+            {**base, "vente_id": "3", "montant": "70.00"},  # rejete
+            {**base, "vente_id": "4", "montant": "76.70"},  # ecart 0,02 : rejete
+        ]
+    )
+
+    valid, rejected = transform_ventes(df_raw, {100}, {10: 38.34}, NOW)
+
+    assert list(valid["vente_id"]) == [1, 2]
+    assert list(rejected["motif_rejet"]) == ["montant incoherent"] * 2
+
+
+def test_transform_clients_espaces_internes():
+    df_raw = pd.DataFrame(
+        [
+            {
+                "client_id": "1",
+                "nom": "le   gall",
+                "prenom": "marie   claire",
+                "email": "mc@example.com",
+                "telephone": "",
+                "adresse": "1 rue A",
+                "ville": "Brest",
+                "code_postal": "29200",
+                "date_naissance": "1990-05-10",
+                "updated_at": "2026-02-01 10:00:00",
+            }
+        ]
+    )
+
+    valid, _ = transform_clients(df_raw, NOW)
+
+    assert valid.iloc[0]["nom"] == "LE GALL"
+    assert valid.iloc[0]["prenom"] == "Marie Claire"
+    assert valid.iloc[0]["date_traitement"] == NOW
+
+
+def test_transform_ventes_quantite_non_entiere():
+    df_raw = pd.DataFrame(
+        [
+            {
+                "vente_id": "1",
+                "date_vente": "2026-02-01",
+                "client_id": "100",
+                "produit_id": "10",
+                "quantite": "1.5",
+                "montant": "15.00",
+            }
+        ]
+    )
+
+    _, rejected = transform_ventes(df_raw, {100}, {10: 10.0}, NOW)
+
+    assert list(rejected["motif_rejet"]) == ["quantite invalide"]

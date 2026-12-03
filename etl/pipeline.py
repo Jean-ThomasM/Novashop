@@ -1,10 +1,15 @@
 import argparse
 import logging
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
+import pandas as pd
+
+from etl.adapters.etl_logger import journaliser
 from etl.adapters.io_files import read_csv_raw, write_rejects
 from etl.adapters.postgres import (
+    fetch_prix_produits,
     fetch_valid_ids,
     upsert_categories,
     upsert_clients,
@@ -62,45 +67,52 @@ def run_etl_batch(lot: str = "lot1", now: datetime | None = None) -> dict[str, t
 
     stats: dict[str, tuple[int, int]] = {}
 
-    # 1. Categories (aucune FK)
-    df_cat = read_csv_raw(src_dir / "categories.csv")
-    cat_valid, cat_rej = transform_categories(df_cat, run_ts)
-    n_cat_ok = upsert_categories(cat_valid, dsn)
-    n_cat_ko = write_rejects(cat_rej, rej_dir / "categories_rejets.csv")
-    stats["categories"] = (n_cat_ok, n_cat_ko)
-    logger.info("categories : %d charges | %d rejetes", n_cat_ok, n_cat_ko)
+    # Ordre impose par les FK : categories et clients, puis produits, puis ventes.
+    etapes: list[tuple[str, Callable[[pd.DataFrame], tuple[pd.DataFrame, pd.DataFrame]], Callable]]
+    etapes = [
+        ("categories", lambda df: transform_categories(df, run_ts), upsert_categories),
+        ("clients", lambda df: transform_clients(df, run_ts), upsert_clients),
+        (
+            "produits",
+            lambda df: transform_produits(
+                df, fetch_valid_ids(dsn, "oltp", "categories", "categorie_id"), run_ts
+            ),
+            upsert_produits,
+        ),
+        (
+            "ventes",
+            lambda df: transform_ventes(
+                df,
+                fetch_valid_ids(dsn, "oltp", "clients", "client_id"),
+                fetch_prix_produits(dsn),
+                run_ts,
+            ),
+            upsert_ventes,
+        ),
+    ]
 
-    # 2. Clients (aucune FK)
-    df_cli = read_csv_raw(src_dir / "clients.csv")
-    cli_valid, cli_rej = transform_clients(df_cli, run_ts)
-    n_cli_ok = upsert_clients(cli_valid, dsn)
-    n_cli_ko = write_rejects(cli_rej, rej_dir / "clients_rejets.csv")
-    stats["clients"] = (n_cli_ok, n_cli_ko)
-    logger.info("clients    : %d charges | %d rejetes", n_cli_ok, n_cli_ko)
-
-    # 3. Produits (FK -> oltp.categories)
-    valid_cat_ids = fetch_valid_ids(dsn, "oltp", "categories", "categorie_id")
-    df_prd = read_csv_raw(src_dir / "produits.csv")
-    prd_valid, prd_rej = transform_produits(df_prd, valid_cat_ids, run_ts)
-    n_prd_ok = upsert_produits(prd_valid, dsn)
-    n_prd_ko = write_rejects(prd_rej, rej_dir / "produits_rejets.csv")
-    stats["produits"] = (n_prd_ok, n_prd_ko)
-    logger.info("produits   : %d charges | %d rejetes", n_prd_ok, n_prd_ko)
-
-    # 4. Ventes (absent de lot1, present a partir de lot2)
-    ventes_file = src_dir / "ventes.csv"
-    if ventes_file.exists():
-        valid_cli_ids = fetch_valid_ids(dsn, "oltp", "clients", "client_id")
-        valid_prd_ids = fetch_valid_ids(dsn, "oltp", "produits", "produit_id")
-        df_vnt = read_csv_raw(ventes_file)
-        vnt_valid, vnt_rej = transform_ventes(df_vnt, valid_cli_ids, valid_prd_ids, run_ts)
-        n_vnt_ok = upsert_ventes(vnt_valid, dsn)
-        n_vnt_ko = write_rejects(vnt_rej, rej_dir / "ventes_rejets.csv")
-        stats["ventes"] = (n_vnt_ok, n_vnt_ko)
-        logger.info("ventes     : %d charges | %d rejetes", n_vnt_ok, n_vnt_ko)
-    else:
-        stats["ventes"] = (0, 0)
-        logger.info("ventes     : absent de %s (etape ignoree)", lot)
+    for nom, transformer, charger in etapes:
+        fichier = src_dir / f"{nom}.csv"
+        with journaliser(
+            log_path=settings.logs_dir / "etl_log.csv",
+            pipeline=settings.airflow_ctx_dag_id,
+            etape=settings.airflow_ctx_task_id,
+            fichier_entree=f"{settings.sources_dir.name}/{lot}/{nom}.csv",
+            cible=f"oltp.{nom}",
+            date_traitement=run_ts,
+        ) as etape:
+            # Seul ventes.csv est facultatif (absent du lot 1).
+            if nom == "ventes" and src_dir.is_dir() and not fichier.exists():
+                etape.statut = "skip"
+                etape.message = f"ventes.csv absent de {lot}"
+                stats[nom] = (0, 0)
+                logger.info("%-10s : absent de %s (etape ignoree)", nom, lot)
+                continue
+            valides, rejets = transformer(read_csv_raw(fichier))
+            etape.lignes_rejetees = write_rejects(rejets, rej_dir / f"{nom}_rejets.csv")
+            etape.lignes_traitees = charger(valides, dsn)
+            stats[nom] = (etape.lignes_traitees, etape.lignes_rejetees)
+            logger.info("%-10s : %d charges | %d rejetes", nom, *stats[nom])
 
     logger.info("Fin ETL lot=%s avec succes", lot)
     return stats

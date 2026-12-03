@@ -3,6 +3,7 @@ from datetime import datetime
 
 import pandas as pd
 
+TOLERANCE_MONTANT = 0.01
 EMAIL_REGEX = re.compile(r"^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$")
 CP_REGEX = re.compile(r"^[0-9]{5}$")
 
@@ -80,8 +81,8 @@ def transform_clients(df_raw: pd.DataFrame, now: datetime) -> tuple[pd.DataFrame
     )
 
     # Etape 3 : normalisation des champs
-    pre_valid["nom"] = pre_valid["nom"].str.upper()
-    pre_valid["prenom"] = pre_valid["prenom"].str.title()
+    pre_valid["nom"] = pre_valid["nom"].str.replace(r"\s+", " ", regex=True).str.upper()
+    pre_valid["prenom"] = pre_valid["prenom"].str.replace(r"\s+", " ", regex=True).str.title()
     pre_valid["email"] = pre_valid["email"].str.lower()
     pre_valid["telephone"] = pre_valid["telephone"].replace({"": None})
 
@@ -179,7 +180,7 @@ def transform_produits(
 def transform_ventes(
     df_raw: pd.DataFrame,
     valid_client_ids: set[int],
-    valid_product_ids: set[int],
+    prix_par_produit: dict[int, float],
     now: datetime,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Nettoie, dedoublonne et valide les ventes (double controle FK)."""
@@ -216,7 +217,7 @@ def transform_ventes(
     )
     reasons_2 = reasons_2.mask(
         (reasons_2 == "")
-        & (produit_id.isna() | (produit_id % 1 != 0) | ~produit_id.isin(valid_product_ids)),
+        & (produit_id.isna() | (produit_id % 1 != 0) | ~produit_id.isin(list(prix_par_produit))),
         "produit_id inconnu",
     )
     reasons_2 = reasons_2.mask(
@@ -227,6 +228,14 @@ def transform_ventes(
         (reasons_2 == "") & (montant.isna() | (montant <= 0)),
         "montant invalide",
     )
+
+    prix = produit_id.map(prix_par_produit)
+    ecart = (montant - quantite * prix).abs().round(2)
+    reasons_2 = reasons_2.mask(
+        (reasons_2 == "") & (ecart > TOLERANCE_MONTANT),
+        "montant incoherent",
+    )
+
     reasons_2 = reasons_2.mask(
         (reasons_2 == "") & (date_vente.isna() | (date_vente > pd.Timestamp(now))),
         "date_vente invalide",

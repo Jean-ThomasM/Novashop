@@ -11,5 +11,7 @@ backups/*
 airflow/logs/*
 dbt_novashop/target/
 dbt_novashop/dbt_packages/
+dbt_novashop/logs/
+dbt_novashop/.user.yml
 
 jt/
