@@ -11,3 +11,5 @@ backups/*
 airflow/logs/*
 dbt_novashop/target/
 dbt_novashop/dbt_packages/
+
+jt/

@@ -1,5 +1,6 @@
 from datetime import date, datetime
 from decimal import Decimal
+from typing import LiteralString
 
 import pandas as pd
 import psycopg
@@ -20,12 +21,18 @@ def _to_py_date(val: object) -> date:
     return val  # type: ignore[return-value]
 
 
+def _execute_many(dsn: str, query: LiteralString, rows: list[tuple]) -> int:
+    with psycopg.connect(dsn) as conn, conn.cursor() as cur:
+        cur.executemany(query, rows)
+    return len(rows)
+
+
 def upsert_categories(df: pd.DataFrame, dsn: str) -> int:
     """Insere ou met a jour les categories valides dans oltp.categories."""
     if df.empty:
         return 0
 
-    sql = """
+    query = """
         INSERT INTO oltp.categories (
             categorie_id,
             libelle,
@@ -49,12 +56,7 @@ def upsert_categories(df: pd.DataFrame, dsn: str) -> int:
         )
         for row in df.itertuples(index=False)
     ]
-
-    with psycopg.connect(dsn) as conn:
-        with conn.cursor() as cur:
-            cur.executemany(sql, rows)
-
-    return len(rows)
+    return _execute_many(dsn, query, rows)
 
 
 def upsert_clients(df: pd.DataFrame, dsn: str) -> int:
@@ -62,7 +64,7 @@ def upsert_clients(df: pd.DataFrame, dsn: str) -> int:
     if df.empty:
         return 0
 
-    sql = """
+    query = """
         INSERT INTO oltp.clients (
             client_id,
             nom,
@@ -108,11 +110,7 @@ def upsert_clients(df: pd.DataFrame, dsn: str) -> int:
         for row in df.itertuples(index=False)
     ]
 
-    with psycopg.connect(dsn) as conn:
-        with conn.cursor() as cur:
-            cur.executemany(sql, rows)
-
-    return len(rows)
+    return _execute_many(dsn, query, rows)
 
 
 def fetch_valid_ids(dsn: str, schema: str, table: str, id_column: str) -> set[int]:
@@ -122,10 +120,9 @@ def fetch_valid_ids(dsn: str, schema: str, table: str, id_column: str) -> set[in
         sch=sql.Identifier(schema),
         tbl=sql.Identifier(table),
     )
-    with psycopg.connect(dsn) as conn:
-        with conn.cursor() as cur:
-            cur.execute(query)
-            return {int(row[0]) for row in cur.fetchall()}
+    with psycopg.connect(dsn) as conn, conn.cursor() as cur:
+        cur.execute(query)
+        return {int(row[0]) for row in cur.fetchall()}
 
 
 def upsert_produits(df: pd.DataFrame, dsn: str) -> int:
@@ -164,15 +161,11 @@ def upsert_produits(df: pd.DataFrame, dsn: str) -> int:
         for row in df.itertuples(index=False)
     ]
 
-    with psycopg.connect(dsn) as conn:
-        with conn.cursor() as cur:
-            cur.executemany(query, rows)
-
-    return len(rows)
+    return _execute_many(dsn, query, rows)
 
 
 def upsert_ventes(df: pd.DataFrame, dsn: str) -> int:
-    """Insere ou met a jour les ventes valides dans oltp.ventes."""
+    """Insere les ventes valides dans oltp.ventes."""
     if df.empty:
         return 0
 
@@ -187,13 +180,7 @@ def upsert_ventes(df: pd.DataFrame, dsn: str) -> int:
             date_traitement
         )
         VALUES (%s, %s, %s, %s, %s, %s, %s)
-        ON CONFLICT (vente_id) DO UPDATE SET
-            date_vente = EXCLUDED.date_vente,
-            client_id = EXCLUDED.client_id,
-            produit_id = EXCLUDED.produit_id,
-            quantite = EXCLUDED.quantite,
-            montant = EXCLUDED.montant,
-            date_traitement = EXCLUDED.date_traitement;
+        ON CONFLICT (vente_id) DO NOTHING;
     """
 
     rows = [
@@ -209,8 +196,4 @@ def upsert_ventes(df: pd.DataFrame, dsn: str) -> int:
         for row in df.itertuples(index=False)
     ]
 
-    with psycopg.connect(dsn) as conn:
-        with conn.cursor() as cur:
-            cur.executemany(query, rows)
-
-    return len(rows)
+    return _execute_many(dsn, query, rows)
