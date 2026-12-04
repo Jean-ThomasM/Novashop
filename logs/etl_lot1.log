@@ -7,3 +7,9 @@
 2026-12-01 16:12:15 | INFO | novashop.etl.lot1 | produits   : 80 charges | 0 rejetes
 2026-12-01 16:12:15 | INFO | novashop.etl.lot1 | ventes     : absent de lot1 (etape ignoree)
 2026-12-01 16:12:15 | INFO | novashop.etl.lot1 | Fin ETL lot=lot1 avec succes
+2026-12-04 15:50:12 | INFO | novashop.etl.lot1 | Demarrage ETL lot=lot1 | dag_id=manual_cli | task_id=etl_oltp
+2026-12-04 15:50:12 | INFO | novashop.etl.lot1 | categories : 8 charges | 0 rejetes
+2026-12-04 15:50:13 | INFO | novashop.etl.lot1 | clients    : 500 charges | 0 rejetes
+2026-12-04 15:50:13 | INFO | novashop.etl.lot1 | produits   : 80 charges | 0 rejetes
+2026-12-04 15:50:13 | INFO | novashop.etl.lot1 | ventes     : absent de lot1 (etape ignoree)
+2026-12-04 15:50:13 | INFO | novashop.etl.lot1 | Fin ETL lot=lot1 avec succes
